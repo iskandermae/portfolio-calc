@@ -106,10 +106,12 @@ public class PositionPerformanceServiceTests
             Amount = 20m, Currency = "USD", TaxAmount = -3m,
         });
 
-        var figures = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: 700m, inflationAdjusted: false, Today);
+        var figures = await service.GetPerformanceAsync(position.Id, currentQuantity: 6m, currentValueInBaseCurrency: 700m, inflationAdjusted: false, Today);
 
         Assert.True(figures.IsFullyResolved);
-        Assert.Equal(1000m - 480m, figures.NetInvested);
+        Assert.Equal(1000m - 480m, figures.NetOutflow);
+        // Average price = (1000 + 5 fee) / 10 bought; the sell doesn't change it, only the held quantity (6).
+        Assert.Equal(6m * 100.5m, figures.Cost);
         Assert.Equal(20m, figures.TotalDividends);
         Assert.Equal(-5m - 3m, figures.TotalFeesAndTaxes);
         // No inflation: cash-flow result is every transaction's amount + fee/tax, plus the
@@ -129,7 +131,7 @@ public class PositionPerformanceServiceTests
             Quantity = 10m, Amount = -1000m, Currency = "USD",
         });
 
-        var figures = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: null, inflationAdjusted: false, Today);
+        var figures = await service.GetPerformanceAsync(position.Id, currentQuantity: 10m, currentValueInBaseCurrency: null, inflationAdjusted: false, Today);
 
         Assert.False(figures.IsFullyResolved);
         Assert.Equal(-1000m, figures.CashFlowResult);
@@ -149,10 +151,11 @@ public class PositionPerformanceServiceTests
             Quantity = 5m, Amount = 0m, Currency = "USD",
         });
 
-        var figures = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
+        var figures = await service.GetPerformanceAsync(position.Id, currentQuantity: 5m, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
 
         Assert.True(figures.IsFullyResolved);
-        Assert.Equal(750m, figures.NetInvested);
+        Assert.Equal(750m, figures.NetOutflow);
+        Assert.Equal(750m, figures.Cost);
         Assert.Equal(-750m, figures.CashFlowResult);
     }
 
@@ -169,10 +172,11 @@ public class PositionPerformanceServiceTests
             Quantity = 5m, Amount = 0m, Currency = "USD",
         });
 
-        var figures = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
+        var figures = await service.GetPerformanceAsync(position.Id, currentQuantity: 5m, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
 
         Assert.False(figures.IsFullyResolved);
-        Assert.Equal(0m, figures.NetInvested);
+        Assert.Equal(0m, figures.NetOutflow);
+        Assert.Equal(0m, figures.Cost);
         Assert.Equal(0m, figures.CashFlowResult);
     }
 
@@ -190,13 +194,15 @@ public class PositionPerformanceServiceTests
             Quantity = 10m, Amount = -1000m, Currency = "USD",
         });
 
-        var nominal = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
-        var adjusted = await service.GetPerformanceAsync(position.Id, currentValueInBaseCurrency: 0m, inflationAdjusted: true, Today);
+        var nominal = await service.GetPerformanceAsync(position.Id, currentQuantity: 10m, currentValueInBaseCurrency: 0m, inflationAdjusted: false, Today);
+        var adjusted = await service.GetPerformanceAsync(position.Id, currentQuantity: 10m, currentValueInBaseCurrency: 0m, inflationAdjusted: true, Today);
 
         Assert.True(nominal.IsFullyResolved);
         Assert.True(adjusted.IsFullyResolved);
         Assert.Equal(-1000m, nominal.CashFlowResult);
         // A year of 10% inflation makes the same past outflow "worth" more today, in magnitude.
         Assert.True(adjusted.CashFlowResult < nominal.CashFlowResult);
+        Assert.Equal(1000m, nominal.Cost);
+        Assert.True(adjusted.Cost > nominal.Cost);
     }
 }

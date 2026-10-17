@@ -9,7 +9,7 @@ using PortfolioCalc.Core.Repositories;
 
 namespace PortfolioCalc.App.Application.Positions;
 
-/// <summary>Computes the Position TAB's additional analytics columns (net invested,
+/// <summary>Computes the Position TAB's additional analytics columns (net outflow, cost,
 /// dividends, fees+taxes, cash-flow result) for one position from its full transaction
 /// history — see doc/stories/11-position-performance-report.md.</summary>
 public class PositionPerformanceService(
@@ -26,8 +26,10 @@ public class PositionPerformanceService(
     /// it's already expressed in today's prices) so an open position's result reflects its
     /// unrealized value, not just realized cash flows. Null (e.g. price/FX unresolved) makes
     /// the result incomplete, same as any other unresolved contribution.</param>
+    /// <param name="currentQuantity">The quantity still held (e.g. <see cref="PositionValuation.Quantity"/>);
+    /// <see cref="PositionPerformanceFigures.Cost"/> = this × the average acquisition price.</param>
     public async Task<PositionPerformanceFigures> GetPerformanceAsync(
-        int positionId, decimal? currentValueInBaseCurrency, bool inflationAdjusted, DateOnly today,
+        int positionId, decimal currentQuantity, decimal? currentValueInBaseCurrency, bool inflationAdjusted, DateOnly today,
         CancellationToken cancellationToken = default)
     {
         var transactions = await transactionRepository.GetByPositionAsync(positionId);
@@ -38,6 +40,8 @@ public class PositionPerformanceService(
         var totalDividends = 0m;
         var totalFeesAndTaxes = 0m;
         var cashFlowResult = 0m;
+        var totalAcquisitionCost = 0m;
+        var totalAcquiredQuantity = 0m;
         var fullyResolved = true;
 
         foreach (var transaction in transactions)
@@ -74,7 +78,17 @@ public class PositionPerformanceService(
                 continue;
             }
             cashFlowResult += adjusted.Value;
+
+            // Average-cost basis: only acquisitions count (a sell lowers the held quantity, not the
+            // average price), and the acquisition's fee is part of its cost.
+            if (transaction.Type is SecurityTransactionType.Buy or SecurityTransactionType.TransferIn)
+            {
+                totalAcquisitionCost += -adjusted.Value;
+                totalAcquiredQuantity += transaction.Quantity!.Value;
+            }
         }
+
+        var cost = totalAcquiredQuantity == 0 ? 0m : currentQuantity * (totalAcquisitionCost / totalAcquiredQuantity);
 
         if (currentValueInBaseCurrency is not null)
             cashFlowResult += currentValueInBaseCurrency.Value;
@@ -82,7 +96,7 @@ public class PositionPerformanceService(
             fullyResolved = false;
 
         return new PositionPerformanceFigures(
-            totalInvested - totalReturned, totalDividends, totalFeesAndTaxes, cashFlowResult, fullyResolved);
+            totalInvested - totalReturned, cost, totalDividends, totalFeesAndTaxes, cashFlowResult, fullyResolved);
     }
 
     /// <summary>Resolves a transaction's own cash amount in base currency, keeping the domain's

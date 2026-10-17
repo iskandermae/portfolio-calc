@@ -10,7 +10,8 @@ namespace PortfolioCalc.App.Application.Positions;
 /// from the totals (a gap, not a crash), and the figures are flagged as incomplete rather than
 /// silently understated.</summary>
 public sealed record PositionPerformanceFigures(
-    decimal NetInvested,
+    decimal NetOutflow,
+    decimal Cost,
     decimal TotalDividends,
     decimal TotalFeesAndTaxes,
     decimal CashFlowResult,

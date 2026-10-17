@@ -50,16 +50,17 @@ else
                 <tr>
                     @foreach (var column in _layout.Columns.Where(c => c.Visible))
                     {
-                        <th style="cursor: pointer" @onclick="() => SortByAsync(column.Key)">
+                        <th style="cursor: pointer" title="@ColumnHint(column.Key)" @onclick="() => SortByAsync(column.Key)">
                             @HeaderLabel(column)@(_layout.SortKey == column.Key ? (_layout.SortDescending ? " ▼" : " ▲") : "")
                         </th>
                     }
                     @if (_showAnalytics)
                     {
-                        <th>Net invested (@_report.BaseCurrency)</th>
-                        <th>Dividends (@_report.BaseCurrency)</th>
-                        <th>Fees+taxes (@_report.BaseCurrency)</th>
-                        <th>Cash flow result (@_report.BaseCurrency)</th>
+                        <th title="@CostHint">Cost (@_report.BaseCurrency)</th>
+                        <th title="@NetOutflowHint">Net outflow (@_report.BaseCurrency)</th>
+                        <th title="@DividendsHint">Dividends (@_report.BaseCurrency)</th>
+                        <th title="@FeesAndTaxesHint">Fees+taxes (@_report.BaseCurrency)</th>
+                        <th title="@CashFlowResultHint">Cash flow result (@_report.BaseCurrency)</th>
                     }
                     <th></th>
                 </tr>
@@ -75,7 +76,8 @@ else
                         }
                         @if (_showAnalytics)
                         {
-                            <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.NetInvested.ToString("N2") ?? "-")</td>
+                            <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.Cost.ToString("N2") ?? "-")</td>
+                            <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.NetOutflow.ToString("N2") ?? "-")</td>
                             <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.TotalDividends.ToString("N2") ?? "-")</td>
                             <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.TotalFeesAndTaxes.ToString("N2") ?? "-")</td>
                             <td class="@(figures is { IsFullyResolved: false } ? "table-warning" : "")">@(figures?.CashFlowResult.ToString("N2") ?? "-")</td>
@@ -91,7 +93,7 @@ else
             </tbody>
             <tfoot>
                 <tr>
-                    <th colspan="@(_layout.Columns.Count(c => c.Visible) + (_showAnalytics ? 5 : 1))" class="text-end">
+                    <th colspan="@(_layout.Columns.Count(c => c.Visible) + (_showAnalytics ? 6 : 1))" class="text-end">
                         Grand total (@_report.BaseCurrency): @_view.GrandTotalInBaseCurrency.ToString("N2")
                     </th>
                 </tr>
@@ -167,6 +169,32 @@ else
         await SaveLayoutAsync();
     }
 
+    private const string NetOutflowHint =
+        "Historical, aggregated over all transactions: total bought (incl. transfers in) minus total sold proceeds. " +
+        "Negative when you have already taken out more cash than you put in. Not a valuation. " +
+        "Not inflation-adjusted (ignores the inflation toggle).";
+    private const string CostHint =
+        "Current holding at cost: current quantity × average buy price. Average price = (all buys incl. fees) / " +
+        "(all bought quantity); sells reduce the quantity, not the average price. Inflation-adjusted when enabled.";
+    private const string DividendsHint = "Historical, aggregated: total dividends/coupons/payments in lieu received. " +
+        "Not inflation-adjusted (ignores the inflation toggle).";
+    private const string FeesAndTaxesHint = "Historical, aggregated: total fees and taxes over all transactions (negative = paid). " +
+        "Not inflation-adjusted (ignores the inflation toggle).";
+    private const string CashFlowResultHint =
+        "Historical + current: every transaction's amount incl. fees/taxes (outflows negative) plus the current value. " +
+        "Inflation-adjusted to today's prices when enabled.";
+
+    private static string ColumnHint(string key) => key switch
+    {
+        "Account" => "The account (broker) holding the position.",
+        "Security" => "Security symbol and its trading currency.",
+        "Quantity" => "Current: number of shares held now (buys minus sells).",
+        "Price" => "Current price per share, in the security's currency.",
+        "ValueInSecurityCurrency" => "Current: quantity × current price, in the security's currency.",
+        "ValueInBaseCurrency" => "Current: value converted to the base currency at today's FX rate.",
+        _ => "",
+    };
+
     private string HeaderLabel(GridColumnState column) =>
         column.Key == "ValueInBaseCurrency" ? $"Value ({_report!.BaseCurrency})" : column.Label;
 
@@ -205,7 +233,7 @@ else
             foreach (var position in _report.Positions)
             {
                 byPositionId[position.PositionId] = await PositionPerformanceService.GetPerformanceAsync(
-                    position.PositionId, position.ValueInBaseCurrency, _inflationAdjusted, _today);
+                    position.PositionId, position.Quantity, position.ValueInBaseCurrency, _inflationAdjusted, _today);
             }
             _performanceByPositionId = byPositionId;
         }

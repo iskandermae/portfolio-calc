@@ -204,3 +204,10 @@ remove/update an entry once it's superseded rather than layering a correction on
   cleared on every navigation by `MainLayout`; no invalidation otherwise, to stay trivially
   simple. It exists because failed/pending lookups aren't stored in the DB and would otherwise
   hit the network on every analytics toggle.
+- Position "Cost" (story 11) uses the average-cost method over acquisitions only (Buy +
+  TransferIn, fees included, converted at the transaction date, inflation-adjusted when the
+  toggle is on): cost = held quantity x (sum of acquisition costs / sum of acquired quantity).
+  Sells never change the average price, they only lower the held quantity. The old "Net
+  invested" column is kept but renamed "Net outflow" (value unchanged: buys - sell proceeds),
+  because it is a cash-flow total that legitimately goes negative, not a cost basis; "net cash
+  flow" was avoided since that conventionally has the opposite sign.
