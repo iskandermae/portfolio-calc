@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using PortfolioCalc.Core.Domain;
 using PortfolioCalc.Core.Prices;
 using PortfolioCalc.Core.Repositories;
@@ -11,7 +12,9 @@ namespace PortfolioCalc.App.Application.Prices;
 /// cref="PortfolioCalc.App.Application.Fx.FxRateService"/>. Newly-stored prices are checked
 /// against recent history for statistical anomalies and excluded from normal reads until
 /// reviewed — see doc/stories/07-price-rate-quality-validation.md.</summary>
-public class SecurityPriceService(ISecurityPriceRepository repository, ISecurityPriceProvider provider)
+public class SecurityPriceService(
+    ISecurityPriceRepository repository, ISecurityPriceProvider provider,
+    ILogger<SecurityPriceService>? logger = null)
 {
     public async Task<PriceResult> GetPriceAsync(
         Security security, DateOnly date, CancellationToken cancellationToken = default)
@@ -19,12 +22,13 @@ public class SecurityPriceService(ISecurityPriceRepository repository, ISecurity
         var stored = await repository.GetAsync(security.Id, date);
         if (stored is not null)
         {
-            // See FxRateService.GetRateAsync for why a pending/rejected row triggers a
-            // live fetch instead of being returned or re-stored — doc/decisions.md.
-            if (stored.Status == ValidationStatus.Valid)
-                return PriceResult.Ok(stored.Price);
+            // See FxRateService.GetRateAsync: a not-yet-validated price is used, with a warning.
+            if (stored.Status != ValidationStatus.Valid)
+                logger?.LogWarning(
+                    "Using {Status} price for security {SecurityId} on {Date}: {Price}",
+                    stored.Status, security.Id, date, stored.Price);
 
-            return await provider.GetPriceAsync(security.Symbol, security.Currency, date, security.Exchange, cancellationToken);
+            return PriceResult.Ok(stored.Price);
         }
 
         var fetched = await provider.GetPriceAsync(security.Symbol, security.Currency, date, security.Exchange, cancellationToken);

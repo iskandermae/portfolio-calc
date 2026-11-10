@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using PortfolioCalc.Core.Domain;
 using PortfolioCalc.Core.Repositories;
 
 namespace PortfolioCalc.Core.Data.Repositories;
 
-public class SecurityPriceRepository(PortfolioDbContext context) : ISecurityPriceRepository
+public class SecurityPriceRepository(PortfolioDbContext context, ILogger<SecurityPriceRepository>? logger = null) : ISecurityPriceRepository
 {
     public Task<SecurityPrice?> GetAsync(int securityId, DateOnly date) =>
         context.SecurityPrices.FirstOrDefaultAsync(p => p.SecurityId == securityId && p.Date == date);
@@ -21,12 +22,8 @@ public class SecurityPriceRepository(PortfolioDbContext context) : ISecurityPric
             .OrderByDescending(p => p.Date)
             .ToListAsync();
 
-    public async Task<SecurityPrice> AddAsync(SecurityPrice price)
-    {
-        context.SecurityPrices.Add(price);
-        await context.SaveChangesAsync();
-        return price;
-    }
+    public Task<SecurityPrice> AddAsync(SecurityPrice price) =>
+        UniqueInsert.AddOrGetExistingAsync(context, logger, price, () => GetAsync(price.SecurityId, price.Date));
 
     public async Task<IReadOnlyList<SecurityPrice>> GetPendingAsync() =>
         await context.SecurityPrices

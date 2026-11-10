@@ -20,12 +20,34 @@ else if (_report is null || _view is null)
 }
 else
 {
-    <ColumnChooser Layout="_layout" Changed="SaveLayoutAsync" />
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link @(_cashTabActive ? "" : "active")" href="#"
+               @onclick="() => SelectTab(false)" @onclick:preventDefault>Positions</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(_cashTabActive ? "active" : "")" href="#"
+               @onclick="() => SelectTab(true)" @onclick:preventDefault>Cash by account</a>
+        </li>
+    </ul>
 
-    <AccountCurrencyFilterBar Accounts="_accountOptions" Currencies="_currencyOptions"
+    @if (!_cashTabActive)
+    {
+        <ColumnChooser Layout="_layout" Changed="SaveLayoutAsync" />
+    }
+
+    @* The account filter drives both tabs; the currency filter only applies to positions. *@
+    <AccountCurrencyFilterBar Accounts="@(_cashTabActive ? _cashTabAccountOptions : _accountOptions)" Currencies="_currencyOptions"
+                              ShowCurrency="!_cashTabActive"
                               @bind-Account="_accountFilter" @bind-Account:after="ApplyView"
                               @bind-Currency="_currencyFilter" @bind-Currency:after="ApplyView" />
 
+    @if (_cashTabActive)
+    {
+        <CashByAccountTab AccountFilter="@_accountFilter" AccountsLoaded="OnCashAccountsLoaded" />
+    }
+    else
+    {
     <p>
         <input type="checkbox" id="show-analytics" checked="@_showAnalytics" @onchange="e => ToggleShowAnalyticsAsync((bool)e.Value!)" />
         <label for="show-analytics">Show analytics</label>
@@ -111,6 +133,7 @@ else
                inflation rate for one of the position's transactions could not be resolved).</em></p>
         }
     }
+    }
 }
 
 @code {
@@ -132,6 +155,8 @@ else
     private IReadOnlyList<string> _currencyOptions = [];
     private string? _accountFilter;
     private string? _currencyFilter;
+    private bool _cashTabActive;
+    private IReadOnlyList<string> _cashTabAccountOptions = [];
     private Dictionary<int, PositionPerformanceFigures> _performanceByPositionId = [];
     private bool _showAnalytics;
     private bool _inflationAdjusted;
@@ -159,6 +184,15 @@ else
     /// <summary>Filters/sorts the already-loaded report; never re-fetches prices, FX or inflation.</summary>
     private void ApplyView() =>
         _view = PortfolioValueGridView.Apply(_report!, _accountFilter, _currencyFilter, _layout.SortKey, _layout.SortDescending);
+
+    private void SelectTab(bool cash)
+    {
+        _cashTabActive = cash;
+        ApplyView(); // the shared account filter may have been changed on the other tab
+    }
+
+    /// <summary>The cash tab's accounts include ones with no currently held position, so its filter options come from its own data.</summary>
+    private void OnCashAccountsLoaded(IReadOnlyList<string> accounts) => _cashTabAccountOptions = accounts;
 
     private Task SaveLayoutAsync() => _layout.SaveAsync(LayoutRepository, ScreenKey, new SavedGridLayout());
 

@@ -172,7 +172,7 @@ public class FxRateServiceTests
     }
 
     [Fact]
-    public async Task GetRateAsync_ignores_a_stored_pending_rate_and_fetches_live_instead()
+    public async Task GetRateAsync_uses_a_stored_pending_rate_without_fetching()
     {
         using var context = CreateOpenInMemoryContext();
         var repository = new FxRateRepository(context);
@@ -187,13 +187,34 @@ public class FxRateServiceTests
         var result = await service.GetRateAsync("USD", "EUR", KnownPastDate);
 
         Assert.Equal(FxRateStatus.Success, result.Status);
-        Assert.Equal(0.91m, result.Rate);
-        Assert.Equal(1, provider.CallCount);
-        // No second row was inserted for the same pair/date (would violate the unique index).
+        Assert.Equal(5.00m, result.Rate);
+        Assert.Equal(0, provider.CallCount);
         Assert.Single(context.FxRates);
-        var stored = await context.FxRates.SingleAsync();
-        Assert.Equal(ValidationStatus.PendingValidation, stored.Status);
-        Assert.Equal(5.00m, stored.Rate);
+    }
+
+    [Fact]
+    public async Task AddAsync_returns_the_existing_row_when_the_pair_and_date_were_inserted_concurrently()
+    {
+        using var context = CreateOpenInMemoryContext();
+        var repository = new FxRateRepository(context);
+        await repository.AddAsync(new FxRate
+        {
+            FromCurrency = "USD", ToCurrency = "EUR", Date = KnownPastDate, Rate = 0.9m,
+        });
+
+        var result = await repository.AddAsync(new FxRate
+        {
+            FromCurrency = "USD", ToCurrency = "EUR", Date = KnownPastDate, Rate = 0.95m,
+        });
+
+        Assert.Equal(0.9m, result.Rate);
+        Assert.Single(context.FxRates);
+        // The context stays usable after the rejected insert.
+        await repository.AddAsync(new FxRate
+        {
+            FromCurrency = "USD", ToCurrency = "EUR", Date = KnownPastDate.AddDays(1), Rate = 0.9m,
+        });
+        Assert.Equal(2, await context.FxRates.CountAsync());
     }
 
     [Fact]

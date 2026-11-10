@@ -68,8 +68,12 @@ remove/update an entry once it's superseded rather than layering a correction on
   instead of a separate table; pre-existing rows default to Valid on migration.
 - `AnomalyDetector` is a pure stddev-based outlier check, independent of the DB/service layer,
   for direct unit testing; classification only considers already-Valid rows in its window.
-- A pending/rejected row for the exact requested date is never returned or duplicated — the
-  live provider is queried instead, leaving the stored row for manual review.
+- A stored pending/rejected FX rate or price for the exact requested date is still used by
+  calculations (the pair/date is unique, so it can't be re-fetched into storage); the service
+  logs a warning that an unvalidated value was used.
+- `AddAsync` on FxRate/SecurityPrice/InflationRate repositories survives a unique-index
+  violation (concurrent lookups of the same key): it detaches the failed entity and returns
+  the row already in the DB.
 - Correcting/rejecting a pending value reuses the same row/status field — no separate audit
   trail (not needed yet).
 - `ValidationReview.razor`/`Vocabularies.razor`'s prices/rates tabs call repositories directly
@@ -211,3 +215,8 @@ remove/update an entry once it's superseded rather than layering a correction on
   invested" column is kept but renamed "Net outflow" (value unchanged: buys - sell proceeds),
   because it is a cash-flow total that legitimately goes negative, not a cost basis; "net cash
   flow" was avoided since that conventionally has the opposite sign.
+- The cash-by-account tab (story 16) sums every column as a base-currency amount at transaction-date
+  FX, so "Cash balance" is a book balance (sum of the columns), never the broker's statement figure;
+  un-imported broker rows are disclosed in the column hints instead of estimated. Its pure
+  `AccountCashStatisticsAggregator` takes already-converted nullable amounts (null = unresolved FX), so the
+  FX loop and the grouping/flagging are tested separately; `TransferIn` is skipped entirely (no cash).

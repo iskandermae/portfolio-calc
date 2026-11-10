@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using PortfolioCalc.Core.Domain;
 using PortfolioCalc.Core.Repositories;
 
 namespace PortfolioCalc.Core.Data.Repositories;
 
-public class InflationRateRepository(PortfolioDbContext context) : IInflationRateRepository
+public class InflationRateRepository(PortfolioDbContext context, ILogger<InflationRateRepository>? logger = null) : IInflationRateRepository
 {
     public Task<InflationRate?> GetAsync(string baseCurrency, DateOnly period) =>
         context.InflationRates.FirstOrDefaultAsync(r =>
@@ -17,10 +18,6 @@ public class InflationRateRepository(PortfolioDbContext context) : IInflationRat
             .OrderBy(r => r.Period)
             .ToListAsync();
 
-    public async Task<InflationRate> AddAsync(InflationRate rate)
-    {
-        context.InflationRates.Add(rate);
-        await context.SaveChangesAsync();
-        return rate;
-    }
+    public Task<InflationRate> AddAsync(InflationRate rate) =>
+        UniqueInsert.AddOrGetExistingAsync(context, logger, rate, () => GetAsync(rate.BaseCurrency, rate.Period));
 }

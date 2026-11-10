@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using PortfolioCalc.App.Application.Caching;
+using PortfolioCalc.App.Application.Cash;
 using PortfolioCalc.App.Application.Fx;
 using PortfolioCalc.App.Application.Import.Ibkr;
 using PortfolioCalc.App.Application.Import.T212;
@@ -99,6 +100,7 @@ public static class MauiProgram
 			sp.GetRequiredService<ILogger<VocabularyOverrideInflationRateProvider>>()));
 		builder.Services.AddScoped<InflationRateService>();
 		builder.Services.AddScoped<PositionPerformanceService>();
+		builder.Services.AddScoped<AccountCashStatisticsService>();
 		builder.Services.AddScoped<TransactionPerformanceService>();
 		builder.Services.AddScoped<TransactionDeleteService>();
 		builder.Services.AddScoped<TaxEstimationService>();

@@ -126,7 +126,7 @@ public class SecurityPriceServiceTests
     }
 
     [Fact]
-    public async Task GetPriceAsync_ignores_a_stored_pending_price_and_fetches_live_instead()
+    public async Task GetPriceAsync_uses_a_stored_pending_price_without_fetching()
     {
         using var context = CreateOpenInMemoryContext();
         var security = await new SecurityRepository(context).AddAsync(
@@ -143,12 +143,9 @@ public class SecurityPriceServiceTests
         var result = await service.GetPriceAsync(security, date);
 
         Assert.Equal(PriceStatus.Success, result.Status);
-        Assert.Equal(190.25m, result.Price);
-        Assert.Equal(1, provider.CallCount);
+        Assert.Equal(9000m, result.Price);
+        Assert.Equal(0, provider.CallCount);
         Assert.Single(context.SecurityPrices);
-        var stored = await context.SecurityPrices.SingleAsync();
-        Assert.Equal(ValidationStatus.PendingValidation, stored.Status);
-        Assert.Equal(9000m, stored.Price);
     }
 
     [Fact]

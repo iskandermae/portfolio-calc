@@ -33,4 +33,13 @@ public class BaseCurrencyConversionService(IAppSettingsRepository settingsReposi
             ? FxRateResult.Ok(amount * rateResult.Rate!.Value)
             : rateResult;
     }
+
+    /// <summary>Same as <see cref="ConvertToBaseCurrencyAsync"/> for an optional fee/tax-style
+    /// amount: a missing or zero amount (most transactions have no fee/tax) is a successful 0,
+    /// without needing a currency or an FX lookup.</summary>
+    public async Task<FxRateResult> ConvertOptionalToBaseCurrencyAsync(
+        decimal? amount, string? currency, DateOnly date, CancellationToken cancellationToken = default) =>
+        amount is null or 0
+            ? FxRateResult.Ok(0m)
+            : await ConvertToBaseCurrencyAsync(amount.Value, currency!, date, cancellationToken);
 }

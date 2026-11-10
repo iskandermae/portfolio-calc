@@ -160,10 +160,9 @@ public class PositionPerformanceService(
     {
         var total = 0m;
 
-        if (transaction.FeeAmount is not 0 and not null)
         {
-            var result = await baseCurrencyConversionService.ConvertToBaseCurrencyAsync(
-                transaction.FeeAmount.Value, transaction.FeeCurrency!, transaction.Date, cancellationToken);
+            var result = await baseCurrencyConversionService.ConvertOptionalToBaseCurrencyAsync(
+                transaction.FeeAmount, transaction.FeeCurrency, transaction.Date, cancellationToken);
             if (result.Status != FxRateStatus.Success)
             {
                 logger.LogWarning(
@@ -175,10 +174,9 @@ public class PositionPerformanceService(
             total += result.Rate!.Value;
         }
 
-        if (transaction.TaxAmount is not 0 and not null)
         {
-            var result = await baseCurrencyConversionService.ConvertToBaseCurrencyAsync(
-                transaction.TaxAmount.Value, transaction.Currency, transaction.Date, cancellationToken);
+            var result = await baseCurrencyConversionService.ConvertOptionalToBaseCurrencyAsync(
+                transaction.TaxAmount, transaction.Currency, transaction.Date, cancellationToken);
             if (result.Status != FxRateStatus.Success)
             {
                 logger.LogWarning(

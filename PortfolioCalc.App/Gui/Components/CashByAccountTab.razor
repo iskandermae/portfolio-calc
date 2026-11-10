@@ -1,0 +1,119 @@
+@using PortfolioCalc.App.Application.Cash
+@inject AccountCashStatisticsService CashStatisticsService
+@inject ILogger<CashByAccountTab> Logger
+
+@if (_error is not null)
+{
+    <p class="text-danger">@_error</p>
+}
+else if (_report is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    var rows = _report.Rows.Where(r => AccountFilter is null || r.AccountName == AccountFilter).ToList();
+    if (rows.Count == 0)
+    {
+        <p><em>No cash transactions.</em></p>
+    }
+    else
+    {
+        <table class="table">
+            <thead>
+                <tr>
+                    <th title="The account (broker).">Account</th>
+                    <th title="@DepositsHint">Deposits (IN) (@_report.BaseCurrency)</th>
+                    <th title="@WithdrawalsHint">Withdrawals (OUT) (@_report.BaseCurrency)</th>
+                    <th title="@BuysHint">Buys (@_report.BaseCurrency)</th>
+                    <th title="@SellsHint">Sells (@_report.BaseCurrency)</th>
+                    <th title="@DividendsHint">Dividends (@_report.BaseCurrency)</th>
+                    <th title="@InterestHint">Interest (@_report.BaseCurrency)</th>
+                    <th title="@FeesHint">Fees (@_report.BaseCurrency)</th>
+                    <th title="@TaxesHint">Taxes (@_report.BaseCurrency)</th>
+                    <th title="@BalanceHint">Cash balance (@_report.BaseCurrency)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    @RenderRow(row, false)
+                }
+            </tbody>
+            <tfoot>
+                @RenderRow(AccountCashStatisticsAggregator.Total(rows), true)
+            </tfoot>
+        </table>
+
+        @if (rows.Any(r => !r.IsFullyResolved))
+        {
+            <p><em>Rows highlighted above are incomplete: a transaction's amount could not be converted to
+               @_report.BaseCurrency (no FX rate) and is left out of the figures.</em></p>
+        }
+        <p><em>Covers all transaction history, including fully-sold positions; not inflation-adjusted. It
+           therefore differs from the Positions tab, which lists only currently held positions, values
+           transfers in as a synthetic cost (ignored here), and counts only security-transaction fees.</em></p>
+    }
+}
+
+@code {
+    [Parameter] public string? AccountFilter { get; set; }
+    /// <summary>Raised once loaded with the accounts that have transactions, so the page can offer them in the shared account filter.</summary>
+    [Parameter] public EventCallback<IReadOnlyList<string>> AccountsLoaded { get; set; }
+
+    private AccountCashStatisticsReport? _report;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _report = await CashStatisticsService.GetAsync();
+            await AccountsLoaded.InvokeAsync(_report.Rows.Select(r => r.AccountName).ToList());
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load the account cash statistics.");
+            _error = "Could not load the cash statistics. See the Logs page for details.";
+        }
+    }
+
+    private RenderFragment RenderRow(AccountCashRow row, bool isTotal) => @<tr class="@(row.IsFullyResolved ? "" : "table-warning") @(isTotal ? "fw-bold" : "")">
+        <td>@row.AccountName</td>
+        <td>@row.Deposits.ToString("N2")</td>
+        <td>@row.Withdrawals.ToString("N2")</td>
+        <td>@row.Buys.ToString("N2")</td>
+        <td>@row.Sells.ToString("N2")</td>
+        <td>@row.Dividends.ToString("N2")</td>
+        <td>@row.Interest.ToString("N2")</td>
+        <td>@row.Fees.ToString("N2")</td>
+        <td>@row.Taxes.ToString("N2")</td>
+        <td>@row.Balance.ToString("N2")</td>
+    </tr>;
+
+    private const string BaseNote = " Converted to base currency at each transaction's own date; not inflation-adjusted.";
+    private const string DepositsHint = "Sum of cash Deposit transactions (positive)." + BaseNote;
+    private const string WithdrawalsHint =
+        "Sum of cash Withdrawal transactions (negative). Incomplete: Trading 212 withdrawals, currency conversions, " +
+        "card and other actions are not imported, and Interactive Brokers FX-conversion trades are skipped, so " +
+        "this understates money taken out." + BaseNote;
+    private const string BuysHint = "Sum of security Buy amounts (negative)." + BaseNote;
+    private const string SellsHint = "Sum of security Sell amounts (positive)." + BaseNote;
+    private const string DividendsHint =
+        "Sum of security Dividend amounts, gross before withholding tax (positive). Only as far as the brokers' " +
+        "dividend rows are recognised by the imports." + BaseNote;
+    private const string InterestHint =
+        "Sum of cash Interest transactions (positive). Only as far as the brokers' interest rows are recognised " +
+        "by the imports." + BaseNote;
+    private const string FeesHint =
+        "Sum of the fee on every security and cash transaction (negative). Incomplete: Interactive Brokers " +
+        "non-commission fees and Trading 212 non-trade fees are not imported." + BaseNote;
+    private const string TaxesHint =
+        "Sum of withholding tax on dividends plus standalone Tax transactions (negative). Only as far as the " +
+        "brokers' tax rows are recognised by the imports." + BaseNote;
+    private const string BalanceHint =
+        "Sum of all columns to the left. A base-currency book balance at transaction-date FX, not the broker's " +
+        "statement figure. Incomplete while un-imported rows are missing (Trading 212 withdrawals/currency " +
+        "conversions/card and other actions, Interactive Brokers fees and other cash rows and FX-conversion trades). " +
+        "Transfers in move no cash and are ignored.";
+}
