@@ -204,34 +204,48 @@ else
         }
     }
 
-    private async Task SaveEntryAsync(VocabularyEntry entry)
+    private async Task SaveEntryAsync(VocabularyEntry entry) => await RunEditAsync("save", async () =>
     {
         entry.Value = _editedValues.GetValueOrDefault(entry.Id, entry.Value);
         var description = _editedDescriptions.GetValueOrDefault(entry.Id, "");
         entry.Description = string.IsNullOrWhiteSpace(description) ? null : description;
         await VocabularyRepository.UpdateAsync(entry);
-        await LoadEntriesAsync(_activeTab!);
-    }
+    });
 
-    private async Task DeleteEntryAsync(VocabularyEntry entry)
-    {
-        await VocabularyRepository.DeleteAsync(entry.Id);
-        await LoadEntriesAsync(_activeTab!);
-    }
+    private async Task DeleteEntryAsync(VocabularyEntry entry) => await RunEditAsync("delete", async () =>
+        await VocabularyRepository.DeleteAsync(entry.Id));
 
     private async Task AddEntryAsync()
     {
         if (string.IsNullOrWhiteSpace(_newKey) || _activeTab is null)
             return;
 
-        await VocabularyRepository.AddAsync(new VocabularyEntry
+        await RunEditAsync("add", async () =>
         {
-            VocabularyType = _activeTab,
-            Key = _newKey,
-            Value = _newValue,
-            Description = string.IsNullOrWhiteSpace(_newDescription) ? null : _newDescription,
+            await VocabularyRepository.AddAsync(new VocabularyEntry
+            {
+                VocabularyType = _activeTab,
+                Key = _newKey,
+                Value = _newValue,
+                Description = string.IsNullOrWhiteSpace(_newDescription) ? null : _newDescription,
+            });
+            _newKey = _newValue = _newDescription = "";
         });
-        _newKey = _newValue = _newDescription = "";
-        await LoadEntriesAsync(_activeTab);
+    }
+
+    /// <summary>Runs a write, then reloads the active tab; a failure is logged and shown in-page.</summary>
+    private async Task RunEditAsync(string action, Func<Task> write)
+    {
+        _error = null;
+        try
+        {
+            await write();
+            await LoadEntriesAsync(_activeTab!);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to {Action} a vocabulary entry on tab {Tab}.", action, _activeTab);
+            _error = $"Could not {action} the entry. See the Logs page for details.";
+        }
     }
 }

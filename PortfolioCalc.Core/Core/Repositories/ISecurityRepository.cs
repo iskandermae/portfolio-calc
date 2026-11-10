@@ -11,5 +11,10 @@ public interface ISecurityRepository
     /// <see cref="Security"/>.</summary>
     Task<Security?> GetBySymbolAndCurrencyAsync(string symbol, string currency);
 
+    Task<IReadOnlyList<Security>> GetAllAsync();
+
+    /// <summary>Sets a security's listing-exchange code; null or blank clears it.</summary>
+    Task UpdateExchangeAsync(int id, string? exchange);
+
     Task DeleteAsync(int id);
 }

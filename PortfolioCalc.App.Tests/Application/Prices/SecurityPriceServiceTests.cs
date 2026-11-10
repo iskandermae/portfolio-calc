@@ -53,6 +53,46 @@ public class SecurityPriceServiceTests
         Assert.Single(context.SecurityPrices);
     }
 
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Urls.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+            {
+                Content = new StringContent(
+                    """{"chart":{"result":null,"error":{"code":"Not Found","description":"x"}}}"""),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task GetPriceAsync_uses_the_new_yahoo_suffix_after_the_exchange_is_changed()
+    {
+        using var context = CreateOpenInMemoryContext();
+        var securities = new SecurityRepository(context);
+        var security = await securities.AddAsync(
+            new Security { Symbol = "TSTX", Name = "TSTX", Currency = "EUR", Exchange = "MY_T212.AS" });
+        await new VocabularyRepository(context).AddAsync(new VocabularyEntry
+        {
+            VocabularyType = VocabularyTypes.ExchangeYahooSuffix, Key = "MY_T212.AS", Value = ".AS",
+        });
+        var handler = new RecordingHandler();
+        var provider = new PortfolioCalc.Core.Data.Prices.YahooFinanceSecurityPriceProvider(
+            new HttpClient(handler), new VocabularyRepository(context));
+        var service = new SecurityPriceService(new SecurityPriceRepository(context), provider);
+
+        await service.GetPriceAsync(security, new DateOnly(2026, 1, 15));
+        await securities.UpdateExchangeAsync(security.Id, null);
+        await service.GetPriceAsync(security, new DateOnly(2026, 1, 15));
+
+        Assert.EndsWith("/TSTX.AS", handler.Urls[0]);
+        Assert.EndsWith("/TSTX", handler.Urls[1]);
+    }
+
     [Fact]
     public async Task GetPriceAsync_does_not_cache_an_unsupported_result()
     {

@@ -90,8 +90,9 @@ remove/update an entry once it's superseded rather than layering a correction on
   fully-sold position (qty 0) is dropped. "Current" price/FX resolves via a 7-day backward
   lookback (first success) — duplicated in `PositionValueChartService` rather than extracted
   (two call sites don't justify a shared abstraction).
-- `Security.Exchange` stores the broker's raw listing-exchange code, set only when the
-  Security is first created by an import and never updated after.
+- `Security.Exchange` stores the broker's raw listing-exchange code, set when the
+  Security is first created by an import; imports never update it afterwards (see the
+  Securities-page entry below).
 - A generic `VocabularyEntry` table (Type+Key+Value+Description) backs exchange→Yahoo-suffix
   and other lookups, user-editable via a Gui CRUD page instead of hard-coded mappings; a
   missing key and an empty value are distinct "no data" outcomes.
@@ -192,6 +193,11 @@ remove/update an entry once it's superseded rather than layering a correction on
   exchange `MY_T212.L` (new securities only; existing ones are never updated); the user maps it to `.L` in the
   `ExchangeYahooSuffix` vocabulary. Other currencies get none. A heuristic by design — wrong
   for a GBP-denominated security that isn't London-listed, fixable by editing its exchange.
+- A security's `Exchange` is edited by hand on the Securities page (story 20) and that manual value
+  is the source of truth — imports never overwrite it. T212 guesses are `MY_T212.L` (GBP) and
+  `MY_T212.AS` (EUR, assumed Amsterdam), for new securities only; both are user data to map in the
+  `ExchangeYahooSuffix` vocabulary, not seeded. Changing the exchange leaves already-cached prices
+  in place (no invalidation, no new price-repository method) — a known limitation.
 - The Transactions page's "Details" memo shows currencies as plain codes: there is no currency
   entity/name table (see `SupportedCurrencies`), and none was added for display.
 - Story 15's Account/Currency filters are matched by account name (the Portfolio Value rows

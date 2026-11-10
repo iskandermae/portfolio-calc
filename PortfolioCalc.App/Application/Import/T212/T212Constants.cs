@@ -25,4 +25,10 @@ internal static class T212Constants
     /// CSV has no listing-exchange column. The user maps it to ".L" in the
     /// "ExchangeYahooSuffix" vocabulary (see doc/decisions.md).</summary>
     public const string ExchangeGbpGuess = "MY_T212.L";
+
+    /// <summary>Same idea for EUR-traded securities, guessed to be Amsterdam-listed; the user
+    /// maps it to ".AS" in the "ExchangeYahooSuffix" vocabulary.</summary>
+    public const string ExchangeEurGuess = "MY_T212.AS";
+
+    public const string CurrencyEur = "EUR";
 }

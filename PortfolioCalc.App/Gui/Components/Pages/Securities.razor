@@ -1,0 +1,106 @@
+@page "/securities"
+@using PortfolioCalc.Core.Domain
+@using PortfolioCalc.Core.Repositories
+@inject ISecurityRepository SecurityRepository
+@inject IVocabularyRepository VocabularyRepository
+@inject ILogger<Securities> Logger
+
+<h1>Securities</h1>
+
+<p>The listing-exchange code decides which price-provider suffix is appended to a security's
+   symbol (see the <a href="vocabularies">Vocabularies</a> page, <em>ExchangeYahooSuffix</em>).
+   A security is identified by symbol and currency, so each row is edited on its own. Cached
+   prices are not refetched when the exchange changes.</p>
+
+@if (_error is not null)
+{
+    <p class="text-danger">@_error</p>
+}
+else
+{
+    <datalist id="exchange-codes">
+        @foreach (var exchangeCode in _knownExchanges)
+        {
+            <option value="@exchangeCode"></option>
+        }
+    </datalist>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Symbol</th>
+                <th>Name</th>
+                <th>Currency</th>
+                <th>Exchange</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var security in _securities)
+            {
+                <tr>
+                    <td>@security.Symbol</td>
+                    <td>@security.Name</td>
+                    <td>@security.Currency</td>
+                    <td>
+                        <input class="form-control" style="max-width: 14rem" list="exchange-codes"
+                               @bind="_editedExchanges[security.Id]" />
+                        @if (!string.IsNullOrWhiteSpace(security.Exchange) && !_knownExchanges.Contains(security.Exchange))
+                        {
+                            <small class="text-warning">No <em>ExchangeYahooSuffix</em> entry for
+                                "@security.Exchange": prices use the bare symbol until one exists
+                                (<a href="vocabularies">Vocabularies</a>).</small>
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-success btn-sm" @onclick="() => SaveAsync(security)">Save</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<Security> _securities = [];
+    private HashSet<string> _knownExchanges = [];
+    private readonly Dictionary<int, string?> _editedExchanges = [];
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load securities.");
+            _error = "Could not load securities. See the Logs page for details.";
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _securities = await SecurityRepository.GetAllAsync();
+        var entries = await VocabularyRepository.GetByTypeAsync(VocabularyTypes.ExchangeYahooSuffix);
+        _knownExchanges = entries.Select(e => e.Key).ToHashSet();
+        _editedExchanges.Clear();
+        foreach (var security in _securities)
+            _editedExchanges[security.Id] = security.Exchange;
+    }
+
+    private async Task SaveAsync(Security security)
+    {
+        try
+        {
+            await SecurityRepository.UpdateExchangeAsync(security.Id, _editedExchanges[security.Id]);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save exchange for security {SecurityId}.", security.Id);
+            _error = "Could not save the exchange. See the Logs page for details.";
+        }
+    }
+}

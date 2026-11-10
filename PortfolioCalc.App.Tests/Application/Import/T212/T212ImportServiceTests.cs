@@ -166,6 +166,26 @@ public class T212ImportServiceTests
     }
 
     [Fact]
+    public async Task ImportAsync_assigns_the_guessed_exchange_to_new_eur_securities_only()
+    {
+        using var context = CreateOpenInMemoryContext();
+        var accountId = await CreateAccountAsync(context);
+        await new SecurityRepository(context).AddAsync(
+            new Security { Symbol = "TSTD", Name = "TSTD", Currency = "EUR", Exchange = "OTHER" });
+        var service = CreateService(context);
+        var header = T212SampleFixture.Csv.Split('\n')[0];
+        var csv = header + "\n"
+            + "Market buy,2026-02-01 09:30:00+00:00,TESTISIN03,TSTC,Test C,,ORDER010,1.0000000000,10.0000000000,EUR,1.00000000,,,10.00,EUR,,,,\n"
+            + "Market buy,2026-02-02 09:30:00+00:00,TESTISIN04,TSTD,Test D,,ORDER011,1.0000000000,10.0000000000,EUR,1.00000000,,,10.00,EUR,,,,\n";
+
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(csv));
+        await service.ImportAsync(stream, accountId);
+
+        Assert.Equal("MY_T212.AS", context.Securities.Single(s => s.Symbol == "TSTC").Exchange);
+        Assert.Equal("OTHER", context.Securities.Single(s => s.Symbol == "TSTD").Exchange);
+    }
+
+    [Fact]
     public async Task ImportAsync_does_not_overwrite_an_existing_exchange()
     {
         using var context = CreateOpenInMemoryContext();

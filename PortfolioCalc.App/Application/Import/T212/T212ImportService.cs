@@ -161,7 +161,8 @@ public class T212ImportService(
     }
 
     /// <summary>The CSV has no listing exchange, so a newly created GBP-traded security is
-    /// guessed to be <see cref="ExchangeGbpGuess"/>; other currencies get none. An existing
+    /// guessed to be <see cref="ExchangeGbpGuess"/> (EUR: <see cref="ExchangeEurGuess"/>); other
+    /// currencies get none. An existing
     /// Security is returned untouched. See doc/decisions.md.</summary>
     private async Task<Security> ResolveSecurityAsync(string ticker, string currency)
     {
@@ -174,7 +175,12 @@ public class T212ImportService(
             Symbol = ticker,
             Currency = currency,
             Name = ticker,
-            Exchange = currency == CurrencyGbp ? ExchangeGbpGuess : null,
+            Exchange = currency switch
+            {
+                CurrencyGbp => ExchangeGbpGuess,
+                CurrencyEur => ExchangeEurGuess,
+                _ => null,
+            },
         });
     }
 
